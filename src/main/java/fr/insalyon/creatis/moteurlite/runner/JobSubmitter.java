@@ -1,12 +1,11 @@
 package fr.insalyon.creatis.moteurlite.runner;
 
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,22 +18,28 @@ import fr.insalyon.creatis.gasw.Gasw;
 import fr.insalyon.creatis.gasw.GaswException;
 import fr.insalyon.creatis.gasw.GaswInput;
 import fr.insalyon.creatis.moteurlite.MoteurLite;
+import fr.insalyon.creatis.moteurlite.MoteurLiteConfiguration;
 import fr.insalyon.creatis.moteurlite.MoteurLiteConstants;
 import fr.insalyon.creatis.moteurlite.MoteurLiteException;
+import fr.insalyon.creatis.moteurlite.util.DownloadUtils;
 
 public class JobSubmitter extends Thread {
     private static final Logger logger = LoggerFactory.getLogger(MoteurLite.class);
 
-    private final Gasw                      gasw;
-    private final String                    applicationName;
+    private final Gasw gasw;
+    private final String applicationName;
     private final List<Map<String, String>> allInvocationsInputs;
-    private final Map<String, Input>        boutiquesInputs;
+    private final Map<String, Input> boutiquesInputs;
+    private final Map<URI, String> fileInputFilenames;
 
-    public JobSubmitter(Gasw gasw, String applicationName, List<Map<String, String>> allInvocationsInputs, Map<String, Input> boutiquesInputs) {
+    public JobSubmitter(MoteurLiteConfiguration config, Gasw gasw, String applicationName,
+            List<Map<String, String>> allInvocationsInputs, Map<String, Input> boutiquesInputs,
+            Map<URI, String> fileInputFilenames) {
         this.gasw = gasw;
         this.applicationName = applicationName;
         this.allInvocationsInputs = allInvocationsInputs;
         this.boutiquesInputs = boutiquesInputs;
+        this.fileInputFilenames = fileInputFilenames;
     }
 
     @Override
@@ -50,37 +55,34 @@ public class JobSubmitter extends Thread {
         for (Map<String, String> invocationInputs : allInvocationsInputs) {
             if (isInterrupted()) {
                 break;
-            } else {
-                URI resultsDirectoryURI = null;
-                List<URI> downloads = new ArrayList<>();
-                Map<String, String> finalInvocationInputs = new HashMap<>();
-    
-                for (String inputId : invocationInputs.keySet()) {
-                    String inputValue = invocationInputs.get(inputId);
-
-                    if (MoteurLiteConstants.RESULTS_DIRECTORY.equals(inputId)) {
-                        resultsDirectoryURI = getURI(inputValue);
-                    } else {
-                        if (Input.Type.FILE.equals(boutiquesInputs.get(inputId).getType())) {
-                            URI downloadURI = getURI(inputValue);
-                            if (downloadURI.getPath() == null) {
-                              logger.info("Skipping download for file input with no path: {} = {}", inputId, inputValue);
-                            } else {
-                               String filename = Paths.get(downloadURI.getPath()).getFileName().toString();
-                               downloads.add(downloadURI);
-                               inputValue = filename;
-                            }
-                        }
-                        finalInvocationInputs.put(inputId, inputValue);
-                    }
-                }
-
-                String invocationString = convertMapToJson(finalInvocationInputs, boutiquesInputs);
-                // jobId can be used for filenames, so normalize it by removing spaces
-                String jobId = applicationName.replace(' ', '_') + "-" + System.nanoTime() + ".sh";
-    
-                submit(new GaswInput(applicationName, applicationName, downloads, resultsDirectoryURI, invocationString, jobId));
             }
+            URI resultsDirectoryURI = null;
+            List<URI> downloads = new ArrayList<>();
+            Map<String, String> finalInvocationInputs = new HashMap<>();
+
+            for (String inputId : invocationInputs.keySet()) {
+                String inputValue = invocationInputs.get(inputId);
+                if (MoteurLiteConstants.RESULTS_DIRECTORY.equals(inputId)) {
+                    resultsDirectoryURI = DownloadUtils.getURI(inputValue, true).get();
+                } else {
+                    if (Input.Type.FILE.equals(boutiquesInputs.get(inputId).getType())) {
+                        Optional<URI> uri = DownloadUtils.getURI(inputValue, false);
+                        Optional<String> filename = uri.map(fileInputFilenames::get);
+                        if (filename.isPresent()) {
+                            inputValue = filename.get();
+                            downloads.add(uri.get());
+                        }
+                    }
+                    finalInvocationInputs.put(inputId, inputValue);
+                }
+            }
+
+            String invocationString = convertMapToJson(finalInvocationInputs, boutiquesInputs);
+            // jobId can be used for filenames, so normalize it by removing spaces
+            String jobId = applicationName.replace(' ', '_') + "-" + System.nanoTime() + ".sh";
+
+            submit(new GaswInput(applicationName, applicationName, downloads, resultsDirectoryURI, invocationString,
+                    jobId));
         }
     }
 
@@ -90,15 +92,6 @@ public class JobSubmitter extends Thread {
         } catch (GaswException e) {
             logger.error("Error submitting gasw job", e);
             throw new MoteurLiteException("Error submitting gasw job", e);
-        }
-    }
-
-    private URI getURI(String inputValue) throws MoteurLiteException {
-        try {
-            return new URI(inputValue);
-        } catch (URISyntaxException e) {
-            logger.error("Error parsing URI: {}", inputValue, e);
-            throw new MoteurLiteException("Error parsing URI : " + inputValue, e);
         }
     }
 
