@@ -1,21 +1,17 @@
 package fr.insalyon.creatis.moteurlite.util;
 
-import java.io.InputStream;
 import java.net.URI;
-import java.net.URLDecoder;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
+import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.springframework.http.ContentDisposition;
 
 import fr.insalyon.creatis.moteurlite.MoteurLiteException;
-import fr.insalyon.creatis.moteurlite.MoteurLiteConfiguration;
 
 public class DownloadUtils {
 
@@ -32,7 +28,7 @@ public class DownloadUtils {
                 .GET()
                 .build();
         try {
-            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<Void> response = client.send(request, BodyHandlers.discarding());
             Optional<String> contentDispositionStr = response.headers()
                     .firstValue("Content-Disposition")
                     .filter(value -> value.length() <= maxContentDispositionLength);
@@ -43,6 +39,17 @@ public class DownloadUtils {
             }
         } catch (java.io.IOException | InterruptedException e) {
             throw new MoteurLiteException("Http error while resolving filename for URI " + downloadUrl.toString(), e);
+        }
+    }
+
+    public static Optional<URI> getURI(String inputValue, boolean throwOnError) throws MoteurLiteException {
+        try {
+            return Optional.of(new URI(inputValue));
+        } catch (URISyntaxException e) {
+            if (throwOnError) {
+                throw new MoteurLiteException("Error parsing URI : " + inputValue, e);
+            }
+            return Optional.empty();
         }
     }
 

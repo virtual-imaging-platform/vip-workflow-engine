@@ -1,5 +1,6 @@
 package fr.insalyon.creatis.moteurlite.runner;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,8 +38,9 @@ public class MoteurLiteRunner {
     private final DirectoryInputsService directoryInputsService;
     private final IntIteratorInputsService intIteratorInputsService;
     private final ResultsDirectorySuffixService resultsDirectorySuffixService;
+    private final HttpInputsService httpInputsService;
 
-    private Gasw       gasw;
+    private Gasw gasw;
     private JobSubmitter jobSumitter;
     private Monitor monitor;
 
@@ -50,6 +52,7 @@ public class MoteurLiteRunner {
         directoryInputsService = new DirectoryInputsService(config);
         intIteratorInputsService = new IntIteratorInputsService();
         resultsDirectorySuffixService = new ResultsDirectorySuffixService();
+        httpInputsService = new HttpInputsService(config.getMaxContentDispositionLength(), config.getValidDomains());
 
         try {
             workflowsDBRepo = WorkflowsDBRepository.getInstance();
@@ -64,6 +67,7 @@ public class MoteurLiteRunner {
             List<Map<String, List<String>>> allInputs = inputsFileService.parse(inputsFilePath);
             BoutiquesDescriptor descriptor = boutiquesService.parseFile(boutiquesFilePath);
             Map<String, Input> boutiquesInputs = boutiquesService.getInputsMap(descriptor);
+            Map<URI, String> httpDownloadFilenames = new HashMap<>();
             for (Map<String, List<String>> inputMap : allInputs) {
                 // expand vip:directoryInputs
                 directoryInputsService.updateInputs(inputMap, descriptor);
@@ -71,6 +75,7 @@ public class MoteurLiteRunner {
                 intIteratorInputsService.updateInputs(inputMap, descriptor);
                 // apply vip:resultsDirectorySuffix to results-directory
                 resultsDirectorySuffixService.updateInputs(inputMap, descriptor);
+                httpInputsService.checkHttpDownloadsAndUpdateFilenames(inputMap, boutiquesInputs, httpDownloadFilenames);
             }
 
             List<Map<String, String>> invocationsInputs;
@@ -111,7 +116,7 @@ public class MoteurLiteRunner {
             initGaswAndMonitor(workflowId, descriptor.getName(), invocationsInputs.size());
 
             // launch jobs
-            jobSumitter = new JobSubmitter(config, gasw, descriptor.getName(), invocationsInputs, boutiquesInputs);
+            jobSumitter = new JobSubmitter(config, gasw, descriptor.getName(), invocationsInputs, boutiquesInputs, httpDownloadFilenames);
             jobSumitter.start();
 
             listenSoftKill();
