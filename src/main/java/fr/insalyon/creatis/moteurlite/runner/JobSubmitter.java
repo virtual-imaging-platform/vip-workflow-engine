@@ -30,16 +30,16 @@ public class JobSubmitter extends Thread {
     private final String applicationName;
     private final List<Map<String, String>> allInvocationsInputs;
     private final Map<String, Input> boutiquesInputs;
-    private final Map<URI, String> httpDownloadsFilenames;
+    private final Map<URI, String> fileInputFilenames;
 
     public JobSubmitter(MoteurLiteConfiguration config, Gasw gasw, String applicationName,
             List<Map<String, String>> allInvocationsInputs, Map<String, Input> boutiquesInputs,
-            Map<URI, String> httpDownloadsFilenames) {
+            Map<URI, String> fileInputFilenames) {
         this.gasw = gasw;
         this.applicationName = applicationName;
         this.allInvocationsInputs = allInvocationsInputs;
         this.boutiquesInputs = boutiquesInputs;
-        this.httpDownloadsFilenames = httpDownloadsFilenames;
+        this.fileInputFilenames = fileInputFilenames;
     }
 
     @Override
@@ -65,11 +65,13 @@ public class JobSubmitter extends Thread {
                 if (MoteurLiteConstants.RESULTS_DIRECTORY.equals(inputId)) {
                     resultsDirectoryURI = DownloadUtils.getURI(inputValue, true).get();
                 } else {
-                    Optional<URI> uri = DownloadUtils.getURI(inputValue, false);
-                    Optional<String> filename = uri.map(httpDownloadsFilenames::get);
-                    if (filename.isPresent()) {
-                        inputValue = filename.get();
-                        downloads.add(uri.get());
+                    if (Input.Type.FILE.equals(boutiquesInputs.get(inputId).getType())) {
+                        Optional<URI> uri = DownloadUtils.getURI(inputValue, false);
+                        Optional<String> filename = uri.map(fileInputFilenames::get);
+                        if (filename.isPresent()) {
+                            inputValue = filename.get();
+                            downloads.add(uri.get());
+                        }
                     }
                     finalInvocationInputs.put(inputId, inputValue);
                 }

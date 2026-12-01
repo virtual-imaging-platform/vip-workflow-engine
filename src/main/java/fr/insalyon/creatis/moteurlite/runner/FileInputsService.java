@@ -14,22 +14,21 @@ import fr.insalyon.creatis.boutiques.model.Input;
 import fr.insalyon.creatis.moteurlite.MoteurLiteException;
 import fr.insalyon.creatis.moteurlite.util.DownloadUtils;
 
-public class HttpInputsService {
+public class FileInputsService {
 
-
-    private static final Logger logger = LoggerFactory.getLogger(HttpInputsService.class);
+    private static final Logger logger = LoggerFactory.getLogger(FileInputsService.class);
     private int maxSize;
     private ArrayList<String> validDomains;
 
-    public HttpInputsService(int maxSize, ArrayList<String> validDomains) {
+    public FileInputsService(int maxSize, ArrayList<String> validDomains) {
         this.maxSize = maxSize;
         this.validDomains = validDomains;
     }
 
-    public void checkHttpDownloadsAndUpdateFilenames(
+    public void resolveAndValidateFileInputFilenames(
             Map<String, List<String>> inputMap,
             Map<String, Input> boutiquesInputs,
-            Map<URI, String> httpDownloadsFilenames) throws MoteurLiteException {
+            Map<URI, String> fileInputFilenames) throws MoteurLiteException {
         for (Entry<String, List<String>> inputEntry : inputMap.entrySet()) {
             Input input = boutiquesInputs.get(inputEntry.getKey());
             if (input == null || !input.getType().equals(Input.Type.FILE)) {
@@ -47,11 +46,14 @@ public class HttpInputsService {
                         throw new MoteurLiteException(
                                 "Http resource domain not in whitelist for inputId " + input.getId());
                     }
-                    httpDownloadsFilenames.put(uri,
-                            DownloadUtils.resolveRemoteFilename(uri, maxSize)
-                                    .orElse(Paths.get(uri.getPath()).getFileName().toString()));
+                    if (!fileInputFilenames.containsKey(uri)) {
+                        String filename = DownloadUtils.resolveRemoteFilename(uri, maxSize)
+                            .orElse(Paths.get(uri.getPath()).getFileName().toString());
+
+                        fileInputFilenames.put(uri, filename);
+                    }
                 } else {
-                    httpDownloadsFilenames.put(uri, Paths.get(uri.getPath()).getFileName().toString());
+                    fileInputFilenames.put(uri, Paths.get(uri.getPath()).getFileName().toString());
                 }
             }
         }
