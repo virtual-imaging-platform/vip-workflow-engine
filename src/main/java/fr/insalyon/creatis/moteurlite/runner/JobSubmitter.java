@@ -17,6 +17,8 @@ import fr.insalyon.creatis.boutiques.model.Input;
 import fr.insalyon.creatis.gasw.Gasw;
 import fr.insalyon.creatis.gasw.GaswException;
 import fr.insalyon.creatis.gasw.GaswInput;
+import fr.insalyon.creatis.gasw.GaswInputFactory;
+import fr.insalyon.creatis.gasw.GaswConfiguration;
 import fr.insalyon.creatis.moteurlite.MoteurLite;
 import fr.insalyon.creatis.moteurlite.MoteurLiteConfiguration;
 import fr.insalyon.creatis.moteurlite.MoteurLiteConstants;
@@ -78,16 +80,15 @@ public class JobSubmitter extends Thread {
             }
 
             String invocationString = convertMapToJson(finalInvocationInputs, boutiquesInputs);
-            // jobId can be used for filenames, so normalize it by removing spaces
-            String jobId = applicationName.replace(' ', '_') + "-" + System.nanoTime() + ".sh";
-
-            submit(new GaswInput(applicationName, applicationName, downloads, resultsDirectoryURI, invocationString,
-                    jobId));
+            String jobId = GaswInputFactory.generateJobId(applicationName);
+            submit(applicationName, downloads, resultsDirectoryURI, invocationString, jobId);
         }
     }
 
-    private void submit(GaswInput gaswInput) throws MoteurLiteException {
+    private void submit(String applicationName, List<URI> downloads, URI resultsDirectoryURI, String invocationString, String jobId) throws MoteurLiteException {
         try {
+            GaswInput gaswInput = GaswInputFactory.build(applicationName, applicationName, downloads, resultsDirectoryURI,
+                    invocationString, jobId, GaswConfiguration.getInstance().getDefaultResource());
             gasw.submit(gaswInput);
         } catch (GaswException e) {
             logger.error("Error submitting gasw job", e);
